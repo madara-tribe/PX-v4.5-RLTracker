@@ -1,0 +1,37 @@
+[project]
+name = "px4-5-rl-tracker"
+version = "0.1.0"
+description = "PX4.5: night-mode human tracking turret on Jetson Orin Nano (ROS 2 + TensorRT) with a residual RL policy"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ruff>=0.15.5",
+    "clang-format==14.0.6",  # CI（cpp-ci）と同じ版。ci_checks/run_local.sh が uv run で使う
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [
+    ".venv",
+    ".git",
+    "build",
+    "install",
+    "log",
+    "SeamlessTrack/build",
+    "SeamlessTrack/install",
+    "SeamlessTrack/log",
+    "SeamlessTrack/engines",
+    "SeamlessTrack/bench/results",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
