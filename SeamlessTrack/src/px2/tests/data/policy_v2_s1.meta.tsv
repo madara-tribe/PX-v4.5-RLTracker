@@ -1,0 +1,20 @@
+action_mode	residual
+arch	lstm
+camera.size_px	1920,1080
+contract	px-residual-policy/1
+control.dead_zone_deg	1.0
+control.kd	0.3
+control.kp	0.15
+control.lost_timeout_s	1.0
+control.max_step_deg	3.0
+control.predict	false
+control.residual_in_dead_zone	false
+control.yaw_target	principal
+deployable	true
+fingerprint	8996794b2de7c28d1799e6965e27fb9cbad2f043d415adf7933ea7ab55a179b8
+obs_spec	["yaw_err_deg[t-0]/10", "pitch_err_deg[t-0]/10", "detected[t-0]", "cmd_x_step_int[t-1]/max_step", "cmd_y_step_int[t-1]/max_step", "(cmd_x-center)/half_range", "(cmd_y-center)/half_range", "pd_delta_x/max_step", "pd_delta_y/max_step", "box_w/image_w", "box_h/image_h", "time_since_detection_s/lost_timeout_s", "frame_age_s/0.1", "loop_dt_s/0.1"]
+pxrl_version	
+residual_max_deg	1.5
+rig.x_deg	30.0,150.0,90.0
+rig.y_deg	50.0,130.0,90.0
+state_dim	64
