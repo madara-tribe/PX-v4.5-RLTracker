@@ -1,10 +1,6 @@
 # PX4.5 のテストの To-do(4-3・4-4・4-5)
 
-> **2026-12-19: px-mujoco(シミュレーターと学習のコード)を、このリポジトリから外して非公開のリポジトリに分けた。**
-> 下の px-mujoco の記述は分ける前の記録。px2 のテストに要る正解データ(`SeamlessTrack/src/px2/tests/data/policy_*`)と方策の ONNX はここに残っているので、
-> px2 のビルドとテストは px-mujoco が無くても動く。px-mujoco のコマンドは、非公開のリポジトリの作業コピーで実行する。
-
-段階 4(`px-mujoco/docs/RL-Todo.md`)で作ったものを、手元・Jetson・GitHub Actions で確かめる手順。上から順に行う。
+段階 4(4-3〜4-5)で作ったものを、手元・Jetson・GitHub Actions で確かめる手順。上から順に行う。
 何を作ったかは [px45_setup.md](px45_setup.md)。実行する場所の印は `03_commands.md` と同じ: 🖥 Mac、🟩 Jetson(コンテナの外)、🐳 コンテナの中。
 
 ```bash
@@ -19,9 +15,9 @@ Mac の zsh にコマンドを貼るときは、先に `setopt interactivecommen
 
 | 段階 | 確かめること | 主なテスト |
 | --- | --- | --- |
-| 4-3 | PX4.5 が PX4.4 と同じく、ビルドとテストに通る | A-1、A-2、A-4、B-1〜B-3、C |
+| 4-3 | PX4.5 が PX4.4 と同じく、ビルドとテストに通る | A-1、A-2、B-1〜B-3、C |
 | 4-4 | px2 が方策を読み、メタデータが設定と合わなければ止まる。方策なしでは PX4.4 と同じ動き | A-2(`policy_contract_check`)、B-3、B-4、B-5 |
-| 4-5 | 同じ記録から、C++ と Python が同じ観測・行動・補正・指令角を出す | A-2(`policy_replay`)、A-3、B-3、B-6 |
+| 4-5 | 同じ記録から、C++ と学習側(Python)が同じ観測・行動・補正・指令角を出す | A-2(`policy_replay`)、B-3、B-6 |
 
 ## A. 手元(🖥 Mac)
 
@@ -68,50 +64,6 @@ D=tests/data
 - [ ] `policy_contract_check`: 14 項目すべて OK、最後に `ALL OK`。学習どおりの設定(Kd 0.3、死帯 1.0、予測なし)は通り、PX4.4 の既定(Kd 0.10、死帯 1.2、予測あり)・横の目標・画像の大きさ・可動範囲・`deployable=false`・古い書き出しは、どれも止まる
 - [ ] `policy_replay --meta`: 6 ファイルとも OK。`obs 0.0e+00`、`residual 0.0e+00`、`cmd 0.0e+00`(Python と同じ計算なので差 0)、`int mismatch 0`、`published/to_watch mismatch 0`。`REENTER` は `sessions 2`
 
-### A-3. px-mujoco のテスト
-
-```bash
-cd $REPO/px-mujoco
-source .venv/bin/activate                 # 無ければ: python3 -m venv .venv && source .venv/bin/activate &&
-                                          #   pip install -r requirements.txt && pip install -r requirements-rl.txt
-python -m pytest -q tests                 # 64 passed
-python -m pytest -q tests/test_policy_golden.py -v   # 4-5: px2 の正解データが今の Python と合う
-```
-
-- [ ] `64 passed`(`test_policy_golden.py` を含む。4-3 のときの 63 件 + 1 件)
-- [ ] `test_px2_policy_golden_matches_python PASSED`(skipped でないこと)
-
-### A-4. 方策の書き出しと、px2 との約束(メタデータ)
-
-```bash
-cd $REPO/px-mujoco
-python -m pxrl export --policy runs/rl/lstm_distill_v2_s1/policy.pt --out /tmp/px45_check.onnx
-python - <<'EOF'
-import onnx
-m = onnx.load("/tmp/px45_check.onnx")
-d = {p.key: p.value for p in m.metadata_props}
-print("ir", m.ir_version, "opset", [o.version for o in m.opset_import])
-for k in ("contract", "arch", "state_dim", "action_mode", "residual_max_deg", "deployable",
-          "control.kp", "control.kd", "control.dead_zone_deg", "control.predict", "control.yaw_target",
-          "rig.x_deg", "rig.y_deg", "camera.size_px"):
-    print(k, "=", d[k])
-EOF
-rm /tmp/px45_check.onnx
-```
-
-- [ ] `ir 8 opset [17]`(Jetson と CI の ONNX Runtime 1.14.1 で読める)
-- [ ] `contract = px-residual-policy/1`、`deployable = true`、`control.kd = 0.3`、`control.dead_zone_deg = 1.0`、`control.predict = false`、`camera.size_px = 1920,1080`
-
-### A-5. 正解データを作り直すとき(Python の観測・方策・シミュレーターを変えたときだけ)
-
-```bash
-cd $REPO/px-mujoco
-python tools/gen_policy_golden.py         # SeamlessTrack/src/px2/tests/data/policy_* を書き直す
-git diff --stat ../SeamlessTrack/src/px2/tests/data
-```
-
-- [ ] 作り直したら A-2 の `policy_replay` と A-3 をもう一度通す。px2 のテストは CI(`colcon-build`)でも走る
-
 ## B. Jetson(🟩 → 🐳)
 
 B-4〜B-6 は px2 を起動するので、カメラと Arduino をつないでおく。人までの距離は 2 m。
@@ -132,7 +84,7 @@ rsync -av --exclude build --exclude install --exclude log --exclude trt_cache \
 cp ~/PX4/SeamlessTrack/src/px2/weights/yolo11.onnx ~/PX4.5/SeamlessTrack/src/px2/weights/
 cp ~/PX4/SeamlessTrack/engines/yolo11_fp16.engine ~/PX4/SeamlessTrack/engines/yolo11_fp32.engine \
    ~/PX4.5/SeamlessTrack/engines/
-# 実機で使う方策(テストの方策と同じ中身。python -m pxrl export の結果と同じもの)
+# 実機で使う方策(テストの方策と同じもの)
 mkdir -p ~/PX4.5/SeamlessTrack/policies
 cp ~/PX4.5/SeamlessTrack/src/px2/tests/data/policy_v2_s1.onnx ~/PX4.5/SeamlessTrack/policies/
 cd ~/PX4.5 && ./Docker/docker_enter.sh
@@ -264,17 +216,16 @@ EOF
 
 ## C. GitHub Actions(🖥)
 
-push のあと、5 つとも合格すること。
+push のあと、4 つとも合格すること。
 
 - [ ] `colcon-build`: ビルドと `colcon test`(B-3 と同じ 10 件。CI は x86 の ONNX Runtime 1.14.1)
 - [ ] `cpp-ci`: clang-format(新しいファイル 5 つを含む)
 - [ ] `python-lint`: ruff と `ci_checks` の unit test
 - [ ] `px-parameter-contract`: PR のとき(または Actions の画面の「Run workflow」)。`policy_path`、`policy_scale` を含む
-- [ ] `px-mujoco-tests`: pytest 64 件(`SeamlessTrack/src/px2/tests/data/policy_*` が変わったときも走る)
 
 ## D. 終わったら
 
-- [ ] A〜C がすべて済んだら、`px-mujoco/docs/RL-Todo.md` の 4-3・4-4・4-5 を `- [x]` にし、進み具合の段階 4 を 6/6 にする
+- [ ] A〜C がすべて済んだら、段階 4(4-3・4-4・4-5)を済みにする
 - [ ] B-6 (c) の `policy_ms` を 5-1 の欄にメモする
 - [ ] 段階 5 は指示があってから(5-1 書き出しと推論の時間、5-2 倍率 0.3 → 0.5 → 1.0)
 
@@ -286,9 +237,6 @@ push のあと、5 つとも合格すること。
 | --- | --- |
 | A-1 `run_local.sh` | ✅ 1 回目は clang-format のエラー 13 か所。原因は `run_local.sh` の `uv sync --frozen` が、有効にしていたリポジトリの `.venv` から clang-format 14.0.6 を消し(ログの `- clang-format==14.0.6`)、PATH の新しい版が使われたこと(最新の 23 で同じ 13 か所を再現)。コードは正しかった(CI は合格)。clang-format を uv の dev に固定して直し、別の版が PATH の先にあっても ALL CHECKS PASSED |
 | A-2 px2 のテスト(Mac) | ✅ 予測つき PD の差 3.8e-14 以下、`tracking_replay` 32 ファイル OK、CSV 38 列、`policy_contract_check` ALL OK、`policy_replay --meta` 6 ファイルとも差 0 |
-| A-3 px-mujoco(Mac) | ✅ 64 passed、`test_policy_golden` passed |
-| A-4 書き出し(Mac) | ✅ `ir 8 opset [17]`、約束のメタデータすべて |
-| A-5 正解データの作り直し(Mac) | ✅ 作り直しても `policy_replay` は通る。作業環境で作ったものとの差は行動 3.6e-7 以下、指令角 2.3e-6° 以下、整数の指令角は同じ(PyTorch の版の違いで最後の桁だけが変わる)。Python を変えていないので作り直しは要らなかった |
 | B-2 ビルド(Jetson) | ✅ 4 パッケージ通る、`TensorRT enabled`、テストの実行ファイルあり。px3 の警告(`write` の戻り値)は PX4.4 から |
 | B-3 colcon test(Jetson) | ✅ 6 件合格(`tracking_replay_*` の 4 件はコンテナでは登録されない。上の説明)。`policy_replay_onnx`(aarch64、ONNX Runtime 1.14.1)は行動 4.8e-7 以下、指令角 5.6e-6° 以下、整数の指令角はすべて一致。作業環境の x86 とほぼ同じ |
 | B-4 方策なし(Jetson) | ✅ CSV 38 列、`t_det_s` 6.805755・`since_det_s` 0.370081(小数 6 桁)、枠 286 × 616 px、補正・`policy_ms`・行動は 0。`tracking_replay --mode pred` OK。S1(16.7 秒、29.9 Hz、検出 99%)の指令の変化 4.6 回/秒は、PX4.4 の予測つき PD(実機)4.4 回/秒と同じくらい |
@@ -308,10 +256,8 @@ push のあと、5 つとも合格すること。
 | --- | --- |
 | A-1 `run_local.sh` | ALL CHECKS PASSED |
 | A-2 px2 のテスト(g++) | すべて OK。`policy_replay --meta` は 6 ファイルとも差 0 |
-| A-3 px-mujoco | 64 passed |
-| A-4 書き出し | `ir 8 opset 17`、約束のメタデータすべて |
 | B-3 の代わり | ament の部分だけ置き換えた CMake で、px2 の CMakeLists.txt のテスト 10 件(docs/ が見える場所なので 10 件)を ONNX Runtime 1.14.1(x86、Jetson・CI と同じ版)でビルドし、ctest 10/10 合格。`policy_replay_onnx` は行動の差 3.6e-7 以下、指令角 4.3e-6° 以下、整数の指令角はすべて一致 |
 | px2 本体 | ROS 2 が無いので、ROS のヘッダーだけ型の確かめ用の仮のものにして `px2_node.cpp`・`px2_params.cpp` をコンパイル(エラー 0)。本当のビルドは B-2 |
-| B-6 の下見 | シミュレーターで「補正 0 で動かした px2 の CSV」(数 6 桁、起動から 900 秒後の時刻)を作り、(a)(b) が全部 OK(行動の差 1.1e-5 以下、指令角 5.1e-4° 以下) |
+| B-6 の下見 | 学習に使ったシミュレーターで「補正 0 で動かした px2 の CSV」(数 6 桁、起動から 900 秒後の時刻)を作り、(a)(b) が全部 OK(行動の差 1.1e-5 以下、指令角 5.1e-4° 以下) |
 | わざと壊して落ちるか | 倍率を変える、Kd を変える、obs_spec を変える、観測の頭打ちを変える、LSTM の状態を戻さない、のどれも FAIL になる |
 | B-1〜B-6、C | まだ(Jetson と push のあと) |

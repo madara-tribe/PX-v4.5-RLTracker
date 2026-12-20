@@ -4,7 +4,7 @@
 //
 //  画素 → 角度の計算は vision/axis_error.hpp。
 //  2 軸をまとめた 1 フレーム分の制御(予測、死帯、見失い)は control/tracking_controller.hpp。
-//  シミュレーター(px-mujoco の pxsim/controller.py の AxisPdController)と同じ計算。
+//  シミュレーター(AxisPdController)と同じ計算。
 // ============================================================
 
 #include <algorithm>
@@ -117,7 +117,7 @@ struct AxisPdController {
   }
 
   // 誤差を使わずに位置だけを動かす（死帯の中で RL の補正だけを足すとき）。
-  // prev_err_deg は変えない。pxsim/controller.py の nudge() と同じ。
+  // prev_err_deg は変えない。シミュレーターの nudge() と同じ。
   double nudge(double delta_deg) {
     const double d = std::clamp(delta_deg, -max_step_deg, max_step_deg);
     pos_deg = std::clamp(pos_deg + d, min_deg - center_deg, max_deg - center_deg);

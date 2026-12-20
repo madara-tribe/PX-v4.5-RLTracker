@@ -1,6 +1,6 @@
 // 方策のメタデータと px2 の設定の照合（policy/policy_contract.hpp）を確かめる。ONNX Runtime
 // は使わない。
-//   使い方: policy_contract_check <方策の .meta.tsv>（gen_policy_golden.py が ONNX と一緒に書く）
+//   使い方: policy_contract_check <方策の .meta.tsv>（方策の ONNX と一緒に書き出したもの）
 //   - 学習どおりの設定（PD: Kp 0.15、Kd 0.3、死帯 1.0、予測なし）なら合格
 //   - PX4.4 の既定（予測つき PD: Kd 0.10、死帯 1.2、予測あり）、横の目標・画像の大きさ・可動範囲の
 //     違い、deployable=false、約束の版の違いは、どれも起動を止める（エラーになる）

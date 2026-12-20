@@ -2,7 +2,7 @@
 // ============================================================
 //  residual_policy.hpp — RL の方策（残差型）の ONNX を ONNX Runtime（CPU）で動かす
 //
-//  ONNX は px-mujoco の python -m pxrl export で書き出したもの（pxrl/export.py）:
+//  ONNX は学習のときに書き出した方策:
 //    lstm : 入力 obs [1, N]、h_in [1, H]、c_in [1, H] → 出力 action [1, 2]、h_out、c_out
 //    mlp  : 入力 obs [1, N] → 出力 action [1, 2]
 //  観測の正規化は ONNX の中に入っている。action は −1〜+1（念のためここでも収める）。

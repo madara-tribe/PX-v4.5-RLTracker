@@ -3,7 +3,7 @@
 //  policy_contract.hpp — 方策の ONNX のメタデータを読み、px2 の設定と合うかを確かめる
 //  （ROS にも ONNX Runtime にも依存しない）
 //
-//  ONNX は px-mujoco の python -m pxrl export で書き出す（pxrl/export.py の contract_props）。
+//  ONNX のメタデータは、学習のときに方策と一緒に書き出す。
 //  約束の版は kPolicyContract。px2 は起動のときに checkContract() を呼び、1 つでも合わなければ
 //  起動を止める（学習と違う PD・観測・可動範囲の上で方策を動かさないため）。
 //    - 方策の形: arch（lstm / mlp）、state_dim、obs_spec（control/residual_obs.hpp と同じ並び）、
@@ -170,7 +170,7 @@ inline std::vector<std::string> checkContract(const Metadata& m, const DeployCon
 
   if (val("contract") != kPolicyContract) {
     err.push_back("contract: '" + val("contract") + "' (px2 は " + kPolicyContract +
-                  ")。今の px-mujoco で書き出し直すこと（python -m pxrl export）");
+                  ")。今の学習のコードで書き出し直すこと");
     return err; // 約束の版が違えば、ほかの項目は読めない
   }
 

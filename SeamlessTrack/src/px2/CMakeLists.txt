@@ -155,14 +155,14 @@ install(
 )
 
 # ---- テスト（ROS / OpenCV 不要。colcon test で動く）----
-#   predictive_pd_parity : 予測つき PD が Python（px-mujoco の PredictivePD）と同じ値を出す
+#   predictive_pd_parity : 予測つき PD がシミュレーターの Python の実装と同じ値を出す
 #   tracking_replay      : 実機の記録（docs/data/real/）を制御に流し直し、記録と同じ指令角が出る
 #   timing_csv_format    : 計測 CSV の見出しと 1 行の書き方が以前と同じ（PX4.5 で足した 7 列も）
 #   policy_contract_check: 方策のメタデータと px2 の設定の照合（PX4.5 の 4-4）
 #   policy_replay_*      : 方策を使ったときに、観測・行動・補正・指令角が Python と同じ（PX4.5 の 4-5）。
 #                          policy_replay_real_scale0 は実機の記録（docs/data/real/2026-12-16）で、C++ どうし
-#                          正解データは px-mujoco（シミュレーター。非公開）の tools/gen_policy_golden.py が作る
-#                          （tests/data/policy_*）。policy_replay_real_scale03/05/10 は補正でサーボを動かした記録（2026-12-19）
+#                          正解データ（tests/data/policy_*）は、学習に使ったシミュレーターで方策を動かして作った。
+#                          policy_replay_real_scale03/05/10 は補正でサーボを動かした記録（2026-12-19）
 if(BUILD_TESTING)
   enable_testing()
   add_executable(predictive_pd_parity tests/predictive_pd_parity.cpp)

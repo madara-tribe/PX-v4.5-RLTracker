@@ -2,7 +2,7 @@
 // ============================================================
 //  predictive_pd.hpp — 予測つき PD（人の動きを先読みして、誤差に足す補正を出す）
 //
-//  px-mujoco の pxrl/baselines.py の PredictivePD と同じ計算を C++ に移したもの。
+//  シミュレーターの PredictivePD（Python）と同じ計算を C++ に移したもの。
 //  tests/predictive_pd_parity.cpp が、Python の出力と同じ値になることを確かめる。
 //
 //  考え方:

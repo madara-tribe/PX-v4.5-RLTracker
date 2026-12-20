@@ -263,14 +263,12 @@ PREDICT=false PROVIDER=trt ./launch_px.sh          # PD
 
 - 起動ログに `px2: predictive PD ENABLED (lead=..., servo_lag=... ms)` が出る。`servo_lag_ms` が 0 のまま有効にすると警告が出る
 - CSV の末尾の `pred_off_x_deg` / `pred_off_y_deg` は、誤差に足した先読みの補正。`yaw_err_deg` / `pitch_err_deg` は足す前の値
-- シミュレーター（px-mujoco）の Python の実装と同じ値を出すことの確認: `colcon test --packages-select px2`、または下の手順
+- シミュレーターの Python の実装と同じ値を出すことの確認(正解データは `tests/data/predictive_pd_golden_*.csv`): `colcon test --packages-select px2`、または下の手順
 
 ```bash
 # 🖥 / 🐳 ROS なしで確認できる（場所: SeamlessTrack/src/px2）
 g++ -std=c++17 -O2 -Iinclude tests/predictive_pd_parity.cpp -o /tmp/ppp
 /tmp/ppp tests/data/predictive_pd_golden_*.csv                            # OK が 3 行出る
-# Python の実装を変えたら、正解データを作り直す
-python tests/gen_predictive_pd_golden.py /path/to/px-mujoco-main
 ```
 
 ### PIR を使わずに確認（別の端末から）

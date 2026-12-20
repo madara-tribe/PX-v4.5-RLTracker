@@ -4,7 +4,7 @@
 //
 //  列は下の kColumns の 1 か所だけで決める（名前・説明・書き方）。見出しも各行もこの表から作る。
 //  列を足すときは FrameRecord に値を足し、kColumns の末尾に 1 行足す。
-//  名前と並びは変えない（px-mujoco の pxsim/realdata.py、bench/summarize.py、
+//  名前と並びは変えない（bench/summarize.py、
 //  docs/data/real/ の記録が同じ形を前提にしている）。
 //  PX4.5 で末尾に 9 列足した（t_det_s 〜 action_y）。前の 29
 //  列はそのまま。どれも列の名前で読むので、 古い道具はそのまま使える。方策の記録を Python

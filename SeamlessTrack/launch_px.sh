@@ -45,7 +45,7 @@
 #    REWAKE_DELAY_MS  WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms）
 #    SAVE_DIR       検出画像の保存先（既定は このスクリプトの場所/frames）
 #    MODEL_PATH / CALIB_PATH  モデルと校正ファイル（空なら install/px2/share/px2/weights/）
-#    POLICY         RL の方策の ONNX（PX4.5。python -m pxrl export で書き出したもの）。空なら使わない（既定）。
+#    POLICY         RL の方策の ONNX（PX4.5。学習のときに書き出したもの）。空なら使わない（既定）。
 #                   指定して PREDICT を指定しなければ PREDICT=false にする（KD 0.3、DEAD_ZONE 1.0 も
 #                   PD だけの既定になる）。方策は予測なしの PD の上で学習したので、px2 は起動のときに
 #                   ONNX のメタデータと KP・KD・DEAD_ZONE などを比べ、違えば起動を止める

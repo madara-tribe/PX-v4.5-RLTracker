@@ -51,8 +51,8 @@ struct Px2Params {
   control::TrackingParams tracking;
 
   // RL の方策（残差型。PX4.5）。policy_path が空なら使わない（PD / 予測つき PD だけ）
-  //   policy_path  : python -m pxrl export で書き出した ONNX
-  //   policy_scale : 補正の倍率（0〜1）。実機では 0.3 → 0.5 → 1.0 と上げる（RL-Todo 5-2）。1.0
+  //   policy_path  : 学習のときに書き出した方策の ONNX
+  //   policy_scale : 補正の倍率（0〜1）。実機では 0.3 → 0.5 → 1.0 と上げる（段階 5 の 5-2）。1.0
   //   が学習どおり 使うときは、起動のときに ONNX
   //   のメタデータと上の制御の値を比べ、違えば起動を止める
   //   （policy/policy_contract.hpp。PREDICT=false、KD 0.3、DEAD_ZONE 1.0 など）

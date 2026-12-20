@@ -1,7 +1,7 @@
 // 計測 CSV の見出しと 1 行の書き方が、整理する前の px2（inference.cpp
 // の直書き）と同じことを確かめる。PX4.5 で末尾に 9 列足したので、前の 29
-// 列が同じ（頭がそろう）ことと、 足した列の名前と並びを確かめる。 px-mujoco の
-// realdata.py、bench/summarize.py、docs/data/real/ の記録がこの形を前提にしている。
+// 列が同じ（頭がそろう）ことと、 足した列の名前と並びを確かめる。
+// bench/summarize.py と docs/data/real/ の記録がこの形を前提にしている。
 #include <cstdio>
 #include <sstream>
 #include <string>
@@ -38,8 +38,7 @@ std::string oldRow(const io::FrameRecord& r) {
   return o.str();
 }
 
-// PX4.5 で末尾に足した列（tests/policy_replay.cpp と px-mujoco の tools/gen_policy_golden.py
-// が使う）
+// PX4.5 で末尾に足した列（tests/policy_replay.cpp と正解データが使う）
 const char* kPx45Columns = "t_det_s,since_det_s,box_w_px,box_h_px,residual_x_deg,residual_y_deg,"
                            "policy_ms,action_x,action_y";
 

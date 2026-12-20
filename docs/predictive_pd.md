@@ -53,9 +53,9 @@ cm は 2 m 先での換算。
 | `src/px2/src/px2_node.cpp` | 撮影時の指令角を履歴から引いて制御に渡す。CSV の `pred_off_x_deg` / `pred_off_y_deg`(`io/timing_csv.hpp`) |
 | `src/px3_launch/launch/px3_system_launch.py` | launch 引数(`predict_*`) |
 | `launch_px.sh` | `PREDICT`、`PREDICT_LEAD_S`、`PREDICT_PITCH`、`PREDICT` に合わせた `KD`・`DEAD_ZONE`・`SERVO_LAG_MS` の既定 |
-| `src/px2/tests/` | Python の実装との一致テスト(`predictive_pd_parity.cpp`、正解データ 3 つ、作り直しの `gen_predictive_pd_golden.py`) |
+| `src/px2/tests/` | Python の実装との一致テスト(`predictive_pd_parity.cpp`、正解データ 3 つ) |
 
 ## 確かめていること
 
-- 一致テスト: シミュレーター(px-mujoco)の Python の実装との差は最大 3.8e-14(3 ケース、各 600 周期。見失いでの初期化、補正の上限、片軸だけ有効を含む)。手順は `docs/03_commands.md`
+- 一致テスト: シミュレーターの Python の実装との差は最大 3.8e-14(3 ケース、各 600 周期。見失いでの初期化、補正の上限、片軸だけ有効を含む)。手順は `docs/03_commands.md`
 - `ci_checks/check_px_parameter_contract.py`(launch と C++ の宣言の一致)、clang-format 14.0.6、ruff

@@ -8,7 +8,7 @@
 //              どちらかの軸が動いたら送る
 //    検出なし: 予測の見失い処理 → 最後の検出から lost_timeout_s 過ぎたら WATCH に戻る
 //
-//  シミュレーター（px-mujoco の pxsim/sim.py の制御の 1
+//  シミュレーター（制御の 1
 //  ステップ）と同じ入出力・同じ順番にしてある。 RL の補正（residual_deg）も同じ規則で足す。
 //  方策を使わないとき（PX4.4 と、PX4.5 の既定）は常に 0 で、そのときは以前の px2 と同じ動き。
 //  実機の記録との一致は tests/tracking_replay.cpp、方策を使ったときの Python との一致は
@@ -45,7 +45,7 @@ struct TrackingParams {
   double lost_timeout_s = 1.0;
   bool predict_enable = false;
   PredictiveParams predict{};
-  // 案 A: false = 誤差が死帯より小さい軸には RL の補正も足さない（px-mujoco の
+  // 案 A: false = 誤差が死帯より小さい軸には RL の補正も足さない（シミュレーターの
   // control.residual_in_dead_zone と同じ）。補正が 0 なら動きに関係しない。
   bool residual_in_dead_zone = false;
 };
@@ -98,7 +98,7 @@ public:
   }
 
   // RL の観測に使う: このフレームで PD が出そうとしている増分（±max_step
-  // に収めた値）。状態は変えない。 検出なし・死帯の中は 0。pxsim/sim.py の _perceive() の
+  // に収めた値）。状態は変えない。 検出なし・死帯の中は 0。シミュレーターの
   // pd_delta_deg と同じ。 予測の補正は足さない（方策は予測なしの PD
   // の上で学習したので、方策を使うときは予測を切る）。
   std::array<double, 2> previewPdDelta(const TrackingInput& in) const {

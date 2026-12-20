@@ -25,8 +25,7 @@ MuJoCo simulator ──▶ PPO teachers ──▶ distilled LSTM student ──�
  walking speed)                         C++ ⇄ Python parity tests: observation, inference, correction and commands
 ```
 
-The simulator and the training code (MuJoCo, PPO, distillation) are in a separate, private repository. This repository
-contains what runs on the robot: the policy (`SeamlessTrack/src/px2/tests/data/policy_v2_s1.onnx` and its metadata), the
+This repository contains what runs on the robot: the policy (`SeamlessTrack/src/px2/tests/data/policy_v2_s1.onnx` and its metadata), the
 C++ that runs it, the tests, and the hardware logs.
 
 How it was checked on the hardware (2026-12-19, person 2.0 m away; details in [docs/px45_stage5_todo.md](docs/px45_stage5_todo.md), Japanese):

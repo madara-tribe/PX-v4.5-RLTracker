@@ -1,7 +1,7 @@
 # PX4.5 段階 5 の To-do(実機で RL を動かす)
 
 段階 4 で、px2 は方策を読み、学習と違う設定では起動を止め、補正 0 では PD と同じに動くことまで確かめた([px45_test_todo.md](px45_test_todo.md))。
-段階 5 で初めて、**方策の補正でサーボを動かす**。判定の基準とやり直しの条件は、シミュレーター(px-mujoco。非公開のリポジトリ)の `docs/RL-Todo.md` の段階 5 と「決まった値」。上から順に行う。
+段階 5 で初めて、**方策の補正でサーボを動かす**。判定の基準とやり直しの条件は、下の各節に書いた。上から順に行う。
 
 **段階 5 は 2026-12-19 に終わった。結論は下の「結論」。** 記録は `docs/data/real/2026-12-19/`。
 
@@ -78,22 +78,10 @@ OUT=/tmp/dry PX_LAUNCH_DRY_RUN=1 ./bench/px45_record.sh rl03 s1 a | grep -E "==|
 
 ## 5-1. 使う ONNX を決め、推論の時間を書く
 
-段階 4 で Jetson に置いた `policies/policy_v2_s1.onnx`(= `tests/data/policy_v2_s1.onnx`)をそのまま使う。書き出し直したものが同じ方策かだけ確かめる。
+段階 4 で Jetson に置いた `policies/policy_v2_s1.onnx`(= `tests/data/policy_v2_s1.onnx`)をそのまま使う。
 
-```bash
-# 🖥 px-mujoco(非公開のリポジトリ)
-python -m pxrl export --policy runs/rl/lstm_distill_v2_s1/policy.pt --out /tmp/policy_reexport.onnx
-scp /tmp/policy_reexport.onnx ori:~/PX4.5/SeamlessTrack/policies/
-```
-
-```bash
-# 🐳 書き出し直したもので、正解データ(Python)と同じ行動が出るか
-build/px2/policy_replay --policy policies/policy_reexport.onnx src/px2/tests/data/policy_golden_*.csv
-rm policies/policy_reexport.onnx
-```
-
-- [ ] 6 ファイルとも OK(行動の差 1e-5 以下)— **しなかった**。段階 4 で `tests/data/policy_v2_s1.onnx` と Python の行動の一致(差 3.6e-7 以下)を確かめており、Jetson でもその同じファイルを使ったので、使う ONNX は `policies/policy_v2_s1.onnx` に決めた
-- [x] 推論の時間を `RL-Todo.md` の 5-1 に書く: 平均 0.18 ms・最大 0.23 ms(2026-12-16、CPU 1 スレッド)。5-2・5-3 の記録でも、平均 0.18 ms・最大 0.29 ms(2026-12-19)
+- [x] 使う ONNX は `policies/policy_v2_s1.onnx`。段階 4 で、このファイルの行動が学習側(Python)と合うこと(差 3.6e-7 以下)を確かめている
+- [x] 推論の時間: 平均 0.18 ms・最大 0.23 ms(2026-12-16、CPU 1 スレッド)。5-2・5-3 の記録でも、平均 0.18 ms・最大 0.29 ms(2026-12-19)
 
 ## 5-2. 補正の倍率を上げる(0.3 → 0.5 → 1.0)
 
@@ -164,7 +152,7 @@ build/px2/policy_replay --policy policies/policy_v2_s1.onnx --scale 1.0 --tol-ac
 - [x] 流し直し: PD・予測つき PD は全部 OK。RL は 3 本 OK、6 本は CSV の桁数のせいで FAIL(px2 の誤りではない。`docs/data/real/README.md` の 2026-12-19)
 - [x] 5-3 の判定(実機版の F3。`px45_compare.py` が出す)→ **やり直し**の条件に当たった(S2 +1.57°、S3 +1.15°、基準 2 は満たす)。上の「結論」:
   - 基準 1: S2・S3 の横のずれが、予測つき PD + 0.3° 以内。S3 は例外(シミュレーションで約 0.8° 届かなかった)
-  - **やり直し**: S3 で RL が予測つき PD より死帯 1.0° 以上悪い → 次の手は (1) D-6 の短い追加学習 (2) 予測つき PD を土台にする (3) 特権の先生(`RL-Todo.md`)
+  - **やり直し**: S3 で RL が予測つき PD より死帯 1.0° 以上悪い → 次の手は (1) D-6 の短い追加学習 (2) 予測つき PD を土台にする (3) 特権の先生
   - 基準 2: S1 の横の指令の変化が、PD の 1.5 倍以内
   - 基準 3(遅れを変える)は実機では変えられないので見ない
 - [x] 記録を `docs/data/real/<日付>/` に写し、`docs/data/real/README.md` に条件と結果の表を書く(`summary_5-3.md` をもとに)
@@ -182,10 +170,10 @@ build/px2/policy_replay --policy policies/policy_v2_s1.onnx --scale 1.0 --tol-ac
 cd $REPO/SeamlessTrack && python3 bench/px45_compare.py ../docs/data/real/<日付>
 ```
 
-- [x] F3(実機版)の判定を `RL-Todo.md` の 5-3・5-5 に書く(満たさなかったので、追加の基準 S1〜S5 は見ない)
+- [x] F3(実機版)の判定を書く(満たさなかったので、追加の基準 S1〜S5 は見ない)
 - [x] PX4.4 との比較表(README の「v4.5」の節)の実機の列を、`px45_compare.py` の「PX4.4 との比較」の表で埋める(同じ日の値で全部置き換える)
-- [x] `RL-Todo.md`、PX4.5 の README を直す
-- [x] ここで段階 5 は終わり。PX4.5 の区切り(plan3。`RL-Todo.md` の「PX4.5 の区切り」)の 2 番目(README を見せられる形にする)へ進む
+- [x] PX4.5 の README を直す
+- [x] ここで段階 5 は終わり。README を見せられる形にして、タグ `v4.5` で区切る
 
 ## 2026-12-16 に足した・変えたスクリプト
 

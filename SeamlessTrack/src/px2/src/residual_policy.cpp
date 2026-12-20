@@ -59,7 +59,7 @@ ResidualPolicy::ResidualPolicy(const std::string& onnx_path) : impl_(std::make_u
     info_ = readInfo(meta_);
   } catch (const std::exception& e) {
     throw std::runtime_error("policy: " + onnx_path + ": " + e.what() +
-                             "（python -m pxrl export で書き出した ONNX か確かめる）");
+                             "（学習のときに書き出した方策の ONNX か確かめる）");
   }
 
   // 入出力の名前と形
@@ -73,7 +73,7 @@ ResidualPolicy::ResidualPolicy(const std::string& onnx_path) : impl_(std::make_u
            : std::vector<std::string>{"action"};
   if (impl_->in_names != want_in || impl_->out_names != want_out)
     throw std::runtime_error("policy: " + onnx_path +
-                             ": inputs/outputs differ from the pxrl export "
+                             ": inputs/outputs differ from the policy export "
                              "(arch " +
                              info_.arch + ")");
   const std::vector<int64_t> obs_shape =

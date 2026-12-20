@@ -1,6 +1,6 @@
-// predictive_pd.hpp が px-mujoco の PredictivePD（Python）と同じ値を出すことを確かめる。
+// predictive_pd.hpp がシミュレーターの PredictivePD（Python）と同じ値を出すことを確かめる。
 //   使い方: predictive_pd_parity tests/data/predictive_pd_golden_default.csv [...]
-//   各 CSV は、tests/gen_predictive_pd_golden.py が Python の出力を記録したもの。
+//   各 CSV は、Python の実装の出力を記録したもの。
 //   検出したフレームは update()、しなかったフレームは onMiss() を呼び、出力の差の最大を見る。
 #include <cmath>
 #include <cstdio>

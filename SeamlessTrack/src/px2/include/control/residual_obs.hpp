@@ -2,7 +2,7 @@
 // ============================================================
 //  residual_obs.hpp — RL の方策（残差型）に渡す観測を作る（ROS にも ONNX Runtime にも依存しない）
 //
-//  px-mujoco の pxrl/env.py の obs_spec() と ObsBuilder と同じ並び・同じ計算。
+//  学習のときの観測（obs_spec と ObsBuilder）と同じ並び・同じ計算。
 //  並び（history = H。LSTM は H = 1 で 14 個、MLP は H = 8 で 49 個）:
 //    yaw_err_deg[t-0..H-1]/10、pitch_err_deg[t-0..H-1]/10、detected[t-0..H-1]、
 //    cmd_x_step_int[t-1..H]/max_step、cmd_y_step_int[t-1..H]/max_step、
@@ -34,7 +34,7 @@ namespace control {
 inline constexpr double kObsClip = 5.0;
 inline constexpr double kObsErrScale = 10.0;
 
-// 観測の名前の並び（ONNX のメタデータ obs_spec と比べる）。pxrl/env.py の obs_spec() と同じ文字列
+// 観測の名前の並び（ONNX のメタデータ obs_spec と比べる）。学習のときの obs_spec と同じ文字列
 inline std::vector<std::string> residualObsSpec(int history) {
   std::vector<std::string> v;
   for (int i = 0; i < history; ++i)

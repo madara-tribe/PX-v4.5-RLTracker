@@ -6,7 +6,7 @@ MLP と LSTM は、見ている情報の種類は同じ 14 種類で、違うの
 - **LSTM(14 個):** 14 種類を今のフレームの 1 回分だけ入れる。過去は、LSTM が毎フレーム更新して次のフレームへ持ち越す内部の状態(h と c、64 個ずつ)が覚えている
 - 出力はどちらも 2 個(横と縦の補正)。**PD**(`PREDICT=false`。Kp 0.15、Kd 0.3、死帯 1.0)の増分に足されてサーボの指令になる。PX4.4 の既定の予測つき PD ではない。LSTM は加えて、次のフレームに渡す内部の状態を出す
 
-値は px-mujoco のコード(`pxrl/env.py`、`pxrl/ppo.py`、`configs/rl.yaml`)から取った。誤差の符号と横の目標(主点)の決まりは PX4.4 の `docs/CONVENTIONS.md` の 2 節。
+値は学習に使ったコードの設定から取った。誤差の符号と横の目標(主点)の決まりは PX4.4 の `docs/CONVENTIONS.md` の 2 節。
 
 ## ① 入力データの内訳
 
@@ -91,7 +91,7 @@ LSTM の中では、h(短い記憶。そのまま出力に使う)と c(長い記
 | 縦の補正 a_y | −1〜+1 | PD の縦の増分に足す量(× 1.5°) | 同上 |
 | h, c(LSTM だけ) | 64 個ずつ | 過去を要約した内部の状態 | 次のフレームの入力として LSTM に戻す。追跡に入るたびに 0 にする |
 
-1 フレームごとの使い方(残差型、`configs/control.yaml` の今の設定):
+1 フレームごとの使い方(残差型、今の設定):
 
 1. 方策が a_x、a_y を出す(−1〜+1 に収める)
 2. 1.5° を掛けて補正にする(`residual_max_deg`)
@@ -101,15 +101,5 @@ LSTM の中では、h(短い記憶。そのまま出力に使う)と c(長い記
 
 - 学習中は、出力を平均として、標準偏差 σ(学習で小さくなる)のガウス分布から行動を引く。評価と実機では平均だけを使う(ばらつきはそのまま震えになるため)
 - 全部 RL(`mode: delta`)では PD を使わず、出力 × 3° をそのまま増分にする。本命(残差型の LSTM)では使わない
-- 実機の px2(PX4.5)で LSTM を動かすときは、ONNX の入力 `obs`、`h_in`、`c_in` → 出力 `action`、`h_out`、`c_out` を使い、`h_out`、`c_out` を覚えて次の周期の `h_in`、`c_in` にする(`RL-Todo.md` の 4-4)。土台の PD は `PREDICT=false` で動かす
+- 実機の px2(PX4.5)で LSTM を動かすときは、ONNX の入力 `obs`、`h_in`、`c_in` → 出力 `action`、`h_out`、`c_out` を使い、`h_out`、`c_out` を覚えて次の周期の `h_in`、`c_in` にする。土台の PD は `PREDICT=false` で動かす
 
-## コードの場所
-
-| 中身 | ファイル |
-| --- | --- |
-| 入力の並び(`obs_spec`)と作り方(`ObsBuilder`) | `pxrl/env.py` |
-| 価値関数だけが見る本当の値 8 個(`privileged`) | `pxrl/env.py` |
-| 出力 → 補正(`to_decision`)、案 A の死帯の判定 | `pxrl/env.py`、`pxsim/sim.py` の `episode()` |
-| ネットワーク(`ActorCritic`、`actor_step`)、入力の正規化 | `pxrl/ppo.py` |
-| 履歴の長さ、LSTM の形、系列の長さ | `configs/rl.yaml`(`history: 8`、`lstm_history: 1`、`lstm_hidden: 64`、`seq_len: 32`) |
-| ONNX への書き出し | `pxrl/export.py` |

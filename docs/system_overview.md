@@ -3,7 +3,7 @@
 This document shows the whole PX4.4 system in one place: which part does what, how it starts, how it switches between WATCH and DETECT, what happens in every frame, and where the delays come from.
 Conventions (controller names, signs, units, calibration) are in [CONVENTIONS.md](CONVENTIONS.md). Commands are in [03_commands.md](03_commands.md).
 
-Value sources are marked: **[M]** measured on the hardware, **[S]** a simulation setting (px-mujoco), **[E]** an estimate, **[P]** a parameter (set in `launch_px.sh`).
+Value sources are marked: **[M]** measured on the hardware, **[S]** a simulation setting, **[E]** an estimate, **[P]** a parameter (set in `launch_px.sh`).
 
 | Section | Content |
 | --- | --- |
@@ -166,7 +166,7 @@ Four are pure delays (a shift in time, no time constant): A, B, C, D. Two are th
 | E | STEP on the hardware | 190–200 ms **[M]** | ⑦⑧⑨⑩③④⑤ | whole loop (delay + time constant) | From sending a command until the camera's turn shows up in the error. The simulation gives 210 ms with A = 140. Logs: `data/real/2026-12-01/live_step_*` |
 | F | "About 6 frames" | ~200 ms ÷ 33 ms | same as E | whole loop | E counted in frames: about six more commands are sent before the first one shows its effect |
 
-Simulation values come from px-mujoco `configs/pipeline.yaml` and `configs/servo.yaml`.
+Simulation values are the settings of the simulator used for training.
 
 ## 6. One timeline of a command
 
@@ -188,7 +188,7 @@ A, B, C cover ③④ only; D covers ⑦ to ④ (only the first 10 ms of ⑩); E 
 - **A (140 ms) is a fitted value.** It was not measured for ③④ alone; it was chosen so that the simulated STEP matches E. Any error in the estimates for ⑦–⑩ is absorbed into A. To split it, film a phone stopwatch with the camera, show the camera image on a screen, photograph both together and read the difference (not a priority).
 - **D does not include ⑤⑥.** It goes back in time from the moment px2 receives the frame (end of ④). E includes ⑤ (about 9 ms).
 - **The ~30 ms between D and E is mostly ⑩'s time constant.** D counts only 10 ms of ⑩; E includes the whole turn.
-- **Only D is a hardware setting** (`SERVO_LAG_MS` in `launch_px.sh`; breakdown in [predictive_pd.md](predictive_pd.md)). A–C are px-mujoco settings; E and F are measurements.
+- **Only D is a hardware setting** (`SERVO_LAG_MS` in `launch_px.sh`; breakdown in [predictive_pd.md](predictive_pd.md)). A–C are simulator settings; E and F are measurements.
 
 ## 8. Troubleshooting: what to look at
 
