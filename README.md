@@ -1,9 +1,19 @@
 # PX v4.5 — RL Tracker
 
+> **Status: complete (tag `v4.5`).** No further changes are planned for PX; the tools and methods move on to other robots.
+
 **v4.5 adds a reinforcement-learning (RL) controller to PX v4.4.** A small LSTM policy, trained in a MuJoCo simulator,
 adds a correction of up to ±1.5° per frame on top of the PD controller ("residual RL"). The policy runs inside px2 on the
 Jetson CPU (ONNX Runtime, 0.18 ms per frame). Without `POLICY`, v4.5 behaves exactly like v4.4, and the default is still
 the predictive PD from v4.4. Everything after the v4.5 section describes v4.4.
+
+![Simulation replay: RL (solid) and PD (dashed, translucent) tracking a walking person](docs/media/px_sim_S2M_rl_vs_pd.gif)
+
+*Simulation replay (MuJoCo), scenario S2M: the person walks back and forth along a line 2 m away at 0.74 m/s.
+Centre: the pan-tilt head, the camera's field of view and the person. Solid: RL (the deployed policy); dashed and translucent: PD.
+Left: horizontal and vertical errors, commanded and servo angles, the policy's correction. Bottom left: the camera image (IR style)
+with the detection box. Mean horizontal error in this run: RL 2.91°, PD 4.04° (the predictive PD, not shown, is 1.13°).
+[Full video (MP4)](https://github.com/madara-tribe/PX-v4.5-RLTracker/releases/download/v4.5/px_sim_S2M_rl_vs_pd.mp4)*
 
 ## v4.5: residual RL on the hardware
 
@@ -51,8 +61,6 @@ training range. Whether that is enough to beat the predictive PD has not been te
 
 How to run it: `POLICY=policies/policy_v2_s1.onnx POLICY_SCALE=1.0 ./launch_px.sh` (commands and tests: [docs/px45_setup.md](docs/px45_setup.md), Japanese).
 px2 compares the policy's metadata with its own PD settings and refuses to start on a mismatch.
-
-> Demo video: _coming soon_ <!-- TODO: hardware video of the RL tracker -->
 
 ---
 

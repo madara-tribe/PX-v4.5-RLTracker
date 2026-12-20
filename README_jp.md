@@ -1,8 +1,18 @@
 # PX v4.5 — RL Tracker
 
+> **完了(タグ `v4.5`)。** PX にはこれ以上手を入れない。道具とやり方はほかのロボットに持っていく。
+
 **v4.5 は、PX v4.4 に強化学習(RL)の制御を足したもの。** MuJoCo のシミュレーターで学習した小さな LSTM の方策が、
 PD の動きに 1 フレーム最大 ±1.5° の補正を足す(残差型の RL)。方策は px2 の中で Jetson の CPU で動く(ONNX Runtime、1 フレーム 0.18 ms)。
 `POLICY` を指定しなければ v4.4 と同じ動きで、既定は v4.4 の予測つき PD のまま。v4.5 の節のあとの内容は v4.4 のもの。
+
+![シミュレーションの再生: 歩く人を追う RL(実線)と PD(点線・半透明)](docs/media/px_sim_S2M_rl_vs_pd.gif)
+
+*シミュレーション(MuJoCo)の再生。場面 S2M: 人が 2 m 先の線の上を 0.74 m/s で往復する。
+中央: パン・チルトの台、カメラの視野、人。実線が RL(実機に載せた方策)、点線・半透明が PD。
+左: 横・縦の誤差、指令とサーボの角度、方策の補正。左下: カメラの画像(IR 風)と検出枠。
+この 1 本の横のずれの平均は RL 2.91°、PD 4.04°(映していない予測つき PD は 1.13°)。
+[動画(MP4)](https://github.com/madara-tribe/PX-v4.5-RLTracker/releases/download/v4.5/px_sim_S2M_rl_vs_pd.mp4)*
 
 ## v4.5: 実機で残差型の RL を動かす
 
@@ -41,8 +51,6 @@ MuJoCo のシミュレーター ──▶ PPO の先生 ──▶ 蒸留した L
 
 動かし方: `POLICY=policies/policy_v2_s1.onnx POLICY_SCALE=1.0 ./launch_px.sh`(コマンドとテスト: [docs/px45_setup.md](docs/px45_setup.md))。
 px2 は方策のメタデータを自分の PD の設定と比べ、違えば起動を止める。
-
-> 動画: 準備中 <!-- TODO: RL で追っている実機の動画 -->
 
 ---
 
