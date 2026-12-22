@@ -1,159 +1,182 @@
 # PX v4.5 — RL Tracker
 
-> **完了(タグ `v4.5`)。** PX にはこれ以上手を入れない。道具とやり方はほかのロボットに持っていく。
+[![colcon-build](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/colcon-build.yaml/badge.svg)](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/colcon-build.yaml)
+[![cpp-ci](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/cpp-ci.yaml/badge.svg)](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/cpp-ci.yaml)
+[![python-lint](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/python-lint.yaml/badge.svg)](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/python-lint.yaml)
+[![parameter-contract](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/px-parameter-contract.yml/badge.svg)](https://github.com/madara-tribe/PX-v4.5-RLTracker/actions/workflows/px-parameter-contract.yml)
 
-**v4.5 は、PX v4.4 に強化学習(RL)の制御を足したもの。** MuJoCo のシミュレーターで学習した小さな LSTM の方策が、
-PD の動きに 1 フレーム最大 ±1.5° の補正を足す(残差型の RL)。方策は px2 の中で Jetson の CPU で動く(ONNX Runtime、1 フレーム 0.18 ms)。
-`POLICY` を指定しなければ v4.4 と同じ動きで、既定は v4.4 の予測つき PD のまま。v4.5 の節のあとの内容は v4.4 のもの。
+**夜でも人を見つけ、カメラを向け続ける自律パン・チルトカメラ。**
+すべて Jetson Orin Nano(ROS 2、C++)で動く。赤外線の画像から YOLO11(TensorRT)で人を見つけ、約 200 ms の遅れを補う予測つきの制御で追い、
+v4.5 では MuJoCo で学習した強化学習の制御も載せた。
+
+> **完了(タグ `v4.5`)。** PX の最新版。v4.0〜v4.4 は過去の版([版の歴史](#版の歴史))。
+> English: [README.md](README.md)
 
 ![シミュレーションの再生: 歩く人を追う RL(実線)と PD(点線・半透明)](docs/media/px_sim_S2M_rl_vs_pd.gif)
 
-*シミュレーション(MuJoCo)の再生。場面 S2M: 人が 2 m 先の線の上を 0.74 m/s で往復する。
-中央: パン・チルトの台、カメラの視野、人。実線が RL(実機に載せた方策)、点線・半透明が PD。
-左: 横・縦の誤差、指令とサーボの角度、方策の補正。左下: カメラの画像(IR 風)と検出枠。
-この 1 本の横のずれの平均は RL 2.91°、PD 4.04°(映していない予測つき PD は 1.13°)。
+*シミュレーション(MuJoCo)の再生: 2 m 先を人が往復する。実線が RL の制御、点線がふつうの PD。
+左: 追尾の誤差、指令とサーボの角度、方策の補正。左下: カメラの画像と検出枠。
 [動画(MP4)](https://github.com/madara-tribe/PX-v4.5-RLTracker/releases/download/v4.5/px_sim_S2M_rl_vs_pd.mp4)*
 
-## v4.5: 実機で残差型の RL を動かす
+## ひと目で
 
-```
-MuJoCo のシミュレーター ──▶ PPO の先生 ──▶ 蒸留した LSTM の生徒 ──▶ ONNX と約束(メタデータ) ──▶ px2(C++、ONNX Runtime の CPU)
- 実機の記録で合わせた       (PD に補正を     (入力 14 → 64 → LSTM 64     (PD の値、死帯、可動範囲、       起動のときに約束を照合し、
- (遅れ、検出の揺れ、          足す)           → 出力 2)                    カメラの大きさ)                  PD の 1 歩に補正を足す)
-  歩く速さ)
-                                  C++ と Python の一致のテスト: 観測、推論、補正、指令角
-```
+| エッジで実時間 | 実機で追尾が良くなった | 実機で RL |
+|:---:|:---:|:---:|
+| 1 フレーム **10.3 ms**(YOLO11n、TensorRT FP16)<br>ループはカメラの 30 fps で回る | 追尾の誤差 **−49%**<br>(予測つきの制御と PD、普通に歩く場面) | 1 回 **0.18 ms**<br>(LSTM の方策、Jetson の CPU) |
 
-このリポジトリにあるのは、実機で動くもの:
-方策(`SeamlessTrack/src/px2/tests/data/policy_v2_s1.onnx` とメタデータ)、それを動かす C++、テスト、実機の記録。
+## 作ったもの
 
-実機での確かめ(2026-12-19、人まで 2.0 m。詳しくは [docs/px45_stage5_todo.md](docs/px45_stage5_todo.md)):
+- **エッジでの認識。** PIR センサーで起動し、1080p の赤外線の画像から YOLO11n で人を見つける(TensorRT FP16 で前処理・後処理込み
+  10.3 ms。CPU では約 88 ms)。読み取りスレッドが常に最新の 1 枚を渡すので、ループの速さを決めるのは推論ではなくカメラ。
+- **予測つきの制御(v4.4)。** 軸ごとのカルマンフィルタで人の角速度を推定して誤差を先読みし、カメラからサーボまでの約 200 ms の遅れを
+  補う。実機で追尾の誤差が半分になり、既定の制御にした。
+- **強化学習(v4.5)。** 小さな LSTM の方策が、PD の動きに 1 フレーム最大 ±1.5° の補正を足す(残差型の RL)。実機の記録に合わせた
+  MuJoCo のシミュレーターで PPO で学習し、1 つのネットワークに蒸留して ONNX にし、C++ のノードの中で動かす。ONNX には学習したときの
+  制御の設定が入っていて、ノードの設定と違えば起動を止める。
+- **作り方。** 制御のコードを ROS から切り離し、単体でテストする。実機の記録を流し直す回帰テストで、C++ が実機と同じサーボの指令と、
+  学習したときと同じ方策の出力を出すことを確かめる。CI で整形、パラメータの一致、ROS 2 全体のビルドとテストを回す。
 
-1. **補正の倍率を 0 → 0.3 → 0.5 → 1.0 と上げる。** 倍率ごとに、止まった人の前で揺れない、見失わない、S2 のずれが PD より悪くない、を確かめた。すべて合格
-2. **性能テスト: 人にカメラを向け続けられるか。** できた。倍率 1.0 で 9 本(S1〜S3 を 3 回ずつ)、見失い 0、検出できたフレーム 100%、目で見ても問題なく追えた
-3. **PD、v4.4 の既定と精度を比べる**(27 本、すべて同じ日):
+## 実機での結果
 
-| 制御 | S1 止まった人の前の指令の変化 | S2 普通に歩く(横のずれ) | S3 ゆっくり歩く(横のずれ) | 見失い |
+同じ日(2026-12-19)に 27 本。人まで 2.0 m。誤差はカメラの軸と人の横の角度の平均(2 m 先で 1° ≒ 3.5 cm)。
+
+| 制御 | 止まった人の前の指令の変化 | 普通に歩く: 誤差 | ゆっくり歩く: 誤差 | 見失い |
 |---|---|---|---|---|
 | PD | 2.8 回/秒 | 4.35°(約 15 cm) | 3.44°(約 12 cm) | 0 |
-| 予測つき PD(v4.4 の既定) | 3.7 回/秒 | **2.20°(約 8 cm)** | **2.20°(約 8 cm)** | 0 |
-| **RL(v4.5、倍率 1.0)** | 3.7 回/秒 | 3.77°(約 13 cm) | 3.35°(約 12 cm) | 0 |
+| **予測つき PD(既定)** | 3.7 回/秒 | **2.20°(約 8 cm)** | **2.20°(約 8 cm)** | 0 |
+| RL(v4.5) | 3.7 回/秒 | 3.77°(約 13 cm) | 3.35°(約 12 cm) | 0 |
 
-シミュレーション(同じ 2 m の場面、遅れ 140 ms、種 10)では、同じ方策が S2 2.61°・S3 1.93° で、PD は 6.92°・3.87° だった。
-実機では、普通に歩く場面で PD より良く(−0.58°、−13%)、ゆっくり歩く場面では PD とほぼ同じ。予測つき PD には届かなかったので、既定は予測つき PD のままにする。
+- **RL の制御は実機で動く:** どの回もカメラを人に向け続けた。補正の倍率を 0 → 30% → 50% → 100% と、確かめながら上げて安全に載せた
+- **普通に歩く場面では PD より良い(−13%)が、予測つきの制御には届かない。** 既定は予測つき PD のまま
+- **理由:** 実機では、方策が学習で見たことのない入力を受けていた。カメラの台が低くて縦の角度がずれていた(台の高さを合わせて直した)。
+  人の枠の幅がシミュレーションの約 2 倍だった。次に進めるなら、これらの入力をばらつかせて学習し直す
 
-**シミュレーションとの差の原因。** 実機では、方策が学習で見たことのない入力を受けていた。
+詳しくは [docs/px45_stage5_todo.md](docs/px45_stage5_todo.md)(実機での試験と結論)、[docs/predictive_pd.md](docs/predictive_pd.md)(予測つきの制御)、
+[docs/data/real/](docs/data/real/README.md)(生の記録)。
 
-- 縦の角度は台の高さで変わる。台がシミュレーションより低いと(指令角 84〜90° のところが 97〜109°)、方策は下向きの補正を足し続けた(約 7.5° × 倍率)。台をシミュレーションと同じ 1.00 m にすると消えた
-- 人の箱の幅が、シミュレーションの約 2 倍だった(画像の幅の 18%。シミュレーションは 9%。高さは合っている)。横の補正が小さいまま(行動の大きさの平均 0.20。シミュレーションは 0.68)。記録の箱の幅をシミュレーションの範囲に縮めて流し直すと 0.53〜0.63 に戻る(閉じたループではないので参考)
+## 仕組み
 
-次の手は、人の幅、台の高さ、チルトをばらつかせて学習し直し、これらの入力が学習の範囲に入るようにすること。それで予測つき PD を超えられるかは、まだ試していない。
+```
+PIR (SB612B) ─▶ Arduino ──Telemetrix──▶ px3 ──PIR の状態──▶ px2: WATCH ─(PIR が HIGH)─▶ DETECT_TRACK
+IR カメラ 1920×1080 @ 30 fps ─▶ 読み取りスレッド(最新の 1 枚だけ)─▶ px2
+px2: YOLO11n(TensorRT FP16)─▶ ずれ → 角度 ─▶ 予測つき PD(または PD + RL の方策の補正)─▶ px3
+px3 ──Telemetrix──▶ Arduino ─▶ パン / チルトのサーボ
+                    Jetson Orin Nano · ROS 2 Humble(Docker)
+```
 
-動かし方: `POLICY=policies/policy_v2_s1.onnx POLICY_SCALE=1.0 ./launch_px.sh`(コマンドとテスト: [docs/px45_setup.md](docs/px45_setup.md))。
-px2 は方策のメタデータを自分の PD の設定と比べ、違えば起動を止める。
+RL の方策を実機に載せるまで:
+
+```
+MuJoCo のシミュレーター ──▶ PPO の先生 ──▶ 蒸留した LSTM ──▶ ONNX + 制御の設定 ──▶ px2(C++、ONNX Runtime、CPU)
+実機の記録に合わせた        (PD に補正を   (入力 14 → 64 →     (ゲイン、死帯、可動範囲、   起動のときに設定を照合し、
+(遅れ、検出の揺れ、          足す)          LSTM 64 → 出力 2)    カメラの大きさ)             PD の 1 歩ごとに補正を足す
+ 歩く速さ)
+                          テスト: C++ と学習のコードが、同じ入力・出力・サーボの指令を出す
+```
+
+もっと詳しく: [docs/system_overview.md](docs/system_overview.md)(全体を 1 か所で、英語)、[docs/WIRING.md](docs/WIRING.md)(配線)。
+
+## テストのしかた
+
+| 確かめ | わかること |
+|---|---|
+| 実機の記録の流し直し(`docs/data/real/`) | C++ の制御が、実機と同じサーボの指令を出す(PD、予測つき PD、RL の記録) |
+| 方策のテスト(`SeamlessTrack/src/px2/tests/`) | C++ の入力、ONNX の推論、補正、指令が学習のコードと一致する。設定の違う方策や壊れたファイルは起動を止める |
+| 予測つき PD のテスト | C++ のフィルタが基準の実装と一致する(差 1e-13 未満) |
+| CI(GitHub Actions) | clang-format、ruff と unit test、launch と C++ のパラメータの一致、ROS 2 全体のビルドと `colcon test`(18 件) |
+
+手元で同じチェック: `./ci_checks/run_local.sh`(`--fix` で整形を直す。uv だけが必要)。
+
+## すぐ動かす
+
+配線した Jetson Orin Nano で([docs/WIRING.md](docs/WIRING.md))。全部の手順は[構築](#構築初回だけ)。
+
+```bash
+./Docker/docker_enter.sh                  # コンテナに入る(ROS 2 Humble、TensorRT)
+./build_px.sh && source install/setup.bash
+./launch_px.sh                            # 予測つき PD(既定)、TensorRT FP16(エンジンは構築の 5)
+
+# v4.5: RL の方策で動かす
+mkdir -p policies && cp src/px2/tests/data/policy_v2_s1.onnx policies/
+POLICY=$PWD/policies/policy_v2_s1.onnx POLICY_SCALE=1.0 ./launch_px.sh
+```
+
+## 版の歴史
+
+| 版 | 変えたこと | ハードウェア |
+|---|---|---|
+| [v4.0 DeepTrack](https://github.com/madara-tribe/PX-v4.0-DeepTrack) | 最初の一連の流れ: YOLOv7-tiny + MiDaS の深度 → 1 軸のサーボ | PC、USB カメラ、Arduino |
+| [v4.1 SmoothTrack](https://github.com/madara-tribe/PX-v4.1-SmoothTrack) | 画素から角度への制御(深度のモデルなし)、SORT、ACK の受け渡し | PC、Logitech Brio、Arduino |
+| [v4.2 SeamlessTrack](https://github.com/madara-tribe/PX-v4.2-SeamlessTrack) | 2 軸のパン・チルト、サーボのノードを C++ に、WATCH ↔ DETECT_TRACK | PC、Logitech Brio、Arduino |
+| [v4.3 SensorField](https://github.com/madara-tribe/PX-v4.3-SensorField) | PIR での起動、昼と夜のパターン、CI とシミュレーションのテスト | PC、Brio か IR カメラ、Arduino、PIR |
+| v4.4 Jetson Tracker | Jetson Orin Nano で動く。TensorRT FP16(1 フレーム約 10 ms)、予測つき PD | Jetson Orin Nano、IR カメラ、Arduino、PIR |
+| **v4.5 RL Tracker(このリポジトリ)** | MuJoCo で学習した残差型の RL の方策(LSTM)を PD に足す。Jetson の CPU で 0.18 ms | v4.4 と同じ |
+
+## ドキュメント
+
+| ファイル | 内容 |
+|---|---|
+| [docs/system_overview.md](docs/system_overview.md) | 全体の流れ(英語): PIR・Arduino・px3・watch_node・px2 の受け持ち、起動の順番、WATCH と DETECT、毎フレームのループ、遅れ、うまく動かないときに見るところ |
+| [docs/WIRING.md](docs/WIRING.md) | 配線図と接続表 |
+| [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果(推論の速さ、実機の追従)・エラー一覧 |
+| [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集(実機の追従の記録のとり方を含む) |
+| [docs/predictive_pd.md](docs/predictive_pd.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | 予測つき PD(動き、パラメータ、値を決めた比較、テスト) |
+| [docs/px45_setup.md](docs/px45_setup.md) | v4.5: v4.4 から変えたこと、ビルドとテストのコマンド |
+| [docs/px45_test_todo.md](docs/px45_test_todo.md) / [docs/px45_stage5_todo.md](docs/px45_stage5_todo.md) | v4.5: px2 で方策を動かすテストと、実機で方策を動かした記録(結果と結論) |
+| [docs/data/real/](docs/data/real/README.md) | 実機の生の記録(CSV。2026-12-01〜2026-12-19) |
+| [docs/CONVENTIONS.md](docs/CONVENTIONS.md) / [docs/IDS.md](docs/IDS.md) | 決まりごと(制御の呼び方、符号、単位、校正)/ 番号の一覧と今の状態 |
+| [docs/ARCHIVE.md](docs/ARCHIVE.md) | 過去の記録(構築ログ、修正記録、レビュー、ロードマップ)。中身は当時のまま |
 
 ---
 
-**Jetson Orin Nano で動く、夜間の人物追尾システム。** PIR センサーで起動し、IR カメラの映像から YOLO11n で人を見つけ
-（TensorRT FP16、**前処理・後処理込みで 1 フレーム 10.3 ms、約 97 FPS**）、Arduino で動かすパン・チルトの台でカメラを人に向け続ける。
-ROS 2 Humble を Docker で動かす。C++。
+## 参考
 
+### 推論の速さ(v4.4)
 
-## 結果
+Jetson Orin Nano 8GB(JetPack 6.2.1、TensorRT 10.3)、YOLO11n 640×640、オフライン計測。
 
-Jetson Orin Nano 8GB（JetPack 6.2.1、TensorRT 10.3）、YOLO11n 640×640、オフライン計測。
-
-| 推論 | 1 フレームの時間 | スループット | mAP50-95（COCO val の person） |
-|---|---|---|---|
-| CPU（ONNX Runtime 1.14） | 約 88 ms | 約 11 FPS | _未計測_ |
-| TensorRT FP32 | GPU 計算 8.6 ms | — | _未計測_ |
-| **TensorRT FP16** | **GPU 計算 5.4 ms、前処理・後処理込み 10.3 ms**（前処理 3.7 + 推論 6.6 + 後処理 0.02） | **約 97 FPS** | _未計測_ |
-| TensorRT INT8 | _未計測_ | _未計測_ | _未計測_ |
-
-カメラは 30 fps（1 フレーム 33 ms）なので、TensorRT にしてからはループの速さの上限を決めているのはカメラ。
-
-実機での追尾（2026-12-11 に、2 つの制御を同じ日に計測。人まで 2.0 m、ループ 31 Hz）:
-
-| 項目 | PD だけ（`PREDICT=false`） | 予測つき PD（既定） |
+| 推論 | 1 フレームの時間 | スループット |
 |---|---|---|
-| カメラからサーボまでの遅延 | 約 200 ms（人が動いてからカメラが動き出すまで。その後は約 100 °/s） | 同じ |
-| 横のずれの平均、S1 静止 | 0.66°（約 2 cm） | 0.65°（約 2 cm） |
-| 横のずれの平均、S2 普通の歩行 | 4.27°（約 15 cm） | **2.18°（約 8 cm）、−49%** |
-| 横のずれの平均、S3 ゆっくり歩行 | 3.15°（約 11 cm） | **1.51°（約 5 cm）、−52%** |
-| 止まった人の前の指令の変化（S1） | 2.8 回/秒 | 4.4 回/秒 |
-| 見失い（WATCH に戻ること） | 0 | 0 |
+| CPU(ONNX Runtime 1.14) | 約 88 ms | 約 11 FPS |
+| TensorRT FP32 | GPU 計算 8.6 ms | — |
+| **TensorRT FP16** | **GPU 計算 5.4 ms、前処理・後処理込み 10.3 ms**(前処理 3.7 + 推論 6.6 + 後処理 0.02) | **約 97 FPS** |
 
-ずれは、px2 が計算する校正の主点（`YAW_TARGET=principal`）と枠の中心の横の角度を、検出できたフレームで平均したもの（S1 は立つ位置まで
-歩いて来る部分を含む）。PD だけは S1 1 回、S2・S3 各 3 回。予測つき PD は各 1 回、先読み 0.12 秒、KD 0.10、死帯 1.2°、横だけ。
+カメラは 30 fps(1 フレーム 33 ms)なので、ループの速さの上限を決めているのはカメラ。
 
-cm は 2 m 先での換算（[docs/CONVENTIONS.md](docs/CONVENTIONS.md)）。詳しい数値は [docs/02_experiment_data.md](docs/02_experiment_data.md)、生の CSV は [docs/data/real/](docs/data/real/README.md)、予測つき PD は [docs/predictive_pd.md](docs/predictive_pd.md)。
+### v4.3 から v4.4 で変えたこと
 
-残っていること（詳しくは [docs/IDS.md](docs/IDS.md)）: ID 追跡（別の人に乗り換えない。段階 11）、720p を既定にする・person 専用モデル・シリアル受信の修正（段階 10）、配線の強化（段階 8）。
-
-## システム構成
-
-```
-PIR (SB612B) ─▶ Arduino D2 ──Telemetrix──▶ px3 ──PIR の状態──▶ px2: WATCH ─(PIR が HIGH)─▶ DETECT_TRACK
-IR カメラ 1920×1080 @ 30 fps ─▶ 読み取りスレッド（最新の 1 枚だけ）─▶ px2
-px2: YOLO11n（TensorRT FP16 / FP32 または ONNX Runtime CPU）─▶ ずれ → 角度 ─▶ [予測（任意）] ─▶ 増分 PD ─▶ px3
-px3 ──Telemetrix──▶ Arduino D10 / D9 ─▶ パン / チルトのサーボ
-                    Jetson Orin Nano · ROS 2 Humble（Docker）
-```
-
-## v4.3 からの改良
-
-| | v4.3 SensorField（Pattern-C） | v4.4 Jetson Tracker |
+| | v4.3 SensorField(Pattern-C) | v4.4 Jetson Tracker |
 |---|---|---|
-| 計算機 | Ubuntu PC、CPU で推論 | **Jetson Orin Nano 8GB**（エッジデバイス） |
-| 推論 | ONNX Runtime CPU | **TensorRT FP16 / FP32**、または ONNX Runtime CPU を起動時に選べる（`PROVIDER`） |
-| 1 フレームの時間 | — | FP16 で前処理・後処理込み 10.3 ms（CPU は約 88 ms） |
-| カメラ | 制御ループの中で読む | 別スレッドで読み、最新の 1 枚だけを使う（遅延が減る）。暗くても 30 fps を保つ（`CAM_FIXED_FPS`、`CAP_BUFFER=2`） |
-| 予測 | — | 予測つき PD（`PREDICT`、既定）：軸ごとの等速度のカルマンフィルタで人の角速度を推定し、`PREDICT_LEAD_S` だけ先読みした分を誤差に足して、カメラからサーボまでの遅れを補う。Python の実装との一致をテストで確認 |
-| PIR での起動 | 立ち上がりで判定（取りこぼすことがあった） | 今の値で判定し、HIGH の間は起動する（F25）。再起動までの待ち時間あり |
+| 計算機 | Ubuntu PC、CPU で推論 | **Jetson Orin Nano 8GB**(エッジデバイス) |
+| 推論 | ONNX Runtime CPU | **TensorRT FP16 / FP32**、または ONNX Runtime CPU を起動時に選べる(`PROVIDER`) |
+| カメラ | 制御ループの中で読む | 別スレッドで読み、最新の 1 枚だけを使う。暗くても 30 fps を保つ |
+| 予測 | — | 予測つき PD(`PREDICT`、既定): 軸ごとの等速度のカルマンフィルタ、先読み `PREDICT_LEAD_S` |
+| PIR での起動 | 立ち上がりで判定(取りこぼすことがあった) | 今の値で判定し、HIGH の間は起動する。再起動までの待ち時間あり |
 | WATCH に戻る条件 | 検出なしが N フレーム続いたら | 検出なしが `LOST_TIMEOUT` 秒続いたら |
-| ROS 2 / コンテナ | Foxy、x86 の Docker | Humble、L4T（JetPack r36.4）の Docker |
-| 計測 | — | ベンチマーク（`SeamlessTrack/bench/`）と、フレームごとの時間を記録する CSV（`TIMING_CSV`） |
-| 修正 | — | コードレビューで見つけた課題 28 個のうち 23 個を修正し、実機で確認（F01〜F27） |
+| ROS 2 / コンテナ | Foxy、x86 の Docker | Humble、L4T(JetPack r36.4)の Docker |
+| 修正 | — | コードレビューで見つけた課題 28 個のうち 23 個を修正し、実機で確認(F01〜F27) |
 
-以前のバージョン: [v4.3](https://github.com/madara-tribe/PX-v4.3-SensorField) ·
-[v4.2](https://github.com/madara-tribe/PX-v4.2-SeamlessTrack) ·
-[v4.1](https://github.com/madara-tribe/PX-v4.1-SmoothTrack) ·
-[v4.0](https://github.com/madara-tribe/PX-v4.0-DeepTrack)
+残っていること(詳しくは [docs/IDS.md](docs/IDS.md)): ID 追跡(別の人に乗り換えない)、720p を既定にする・person 専用モデル・シリアル受信の修正、
+配線の強化。
 
-## PX evolution
-
-| Version | What changed | Hardware |
-|---|---|---|
-| v4.0 DeepTrack | First end-to-end pipeline: YOLOv7-tiny + MiDaS depth → 1-axis servo | PC, USB camera, Arduino |
-| v4.1 SmoothTrack | Pixel-to-angle control (no depth model), SORT tracker, ACK handshake | PC, Logitech Brio, Arduino |
-| v4.2 SeamlessTrack | 2-axis pan-tilt, servo node rewritten in C++, WATCH ↔ DETECT_TRACK state machine | PC, Logitech Brio, Arduino |
-| v4.3 SensorField | PIR wake-up, day/night patterns (A/B/C), CI and simulation tests | PC, Brio or IR camera, Arduino, PIR |
-| v4.4 Jetson Tracker | Runs on Jetson Orin Nano, TensorRT FP16 (about 10 ms per frame) | Jetson Orin Nano, IR camera, Arduino, PIR |
-| **v4.5 RL Tracker (this repo)** | MuJoCo で学習した残差型の RL の方策(LSTM)を PD に足す。Jetson の CPU で 0.18 ms | v4.4 と同じ |
-
-- 配線は [docs/WIRING.md](docs/WIRING.md) · English: [README.md](README.md)
-
----
-## 構成
+### 構成
 
 ```
-Docker/            Docker イメージ（Dockerfile, docker_enter.sh, Makefile, pir_setup_udev/）
-SeamlessTrack/     ROS 2 ワークスペース（コンテナ内で /ros2_ws/work）
-  src/             システム本体（px2: 推論・制御 / px3: サーボ・PIR / px3_launch / custom_msgs）
+Docker/            Docker イメージ(Dockerfile, docker_enter.sh, Makefile, pir_setup_udev/)
+SeamlessTrack/     ROS 2 ワークスペース(コンテナ内で /ros2_ws/work)
+  src/             px2(推論・制御・RL の方策)、px3(サーボ・PIR)、px3_launch、custom_msgs
   build_px.sh      ビルド
   launch_px.sh     起動
   make_engines.sh  TensorRT エンジンを作る
-  bench/           推論速度の計測
-  engines/         TensorRT エンジン（git に入れない）
-scripts/           Jetson 本体で使うスクリプト（初期設定、性能モード、イメージ保存 など）
-calibration/       PIR・サーボの確認と、カメラの内部パラメータ（calib_result_ir.yaml）を作る道具（Jetson 本体で実行。run_camera_calib.sh）
-ci_checks/         CI のチェック（run_local.sh で手元でも実行できる）
-docs/              配線、実験データ、コマンド集、決まりごと、番号の一覧、実機の記録（data/real/）、過去の記録
+  bench/           計測と、実機の追従を記録・集計する道具(px45_record.sh、px45_compare.py)
+  engines/         TensorRT エンジン(git に入れない)
+scripts/           Jetson 本体で使うスクリプト(初期設定、性能モード、イメージ保存 など)
+calibration/       PIR・サーボの確認と、カメラの校正の道具(Jetson 本体で実行)
+ci_checks/         CI のチェック(run_local.sh で手元でも実行できる)
+docs/              文書、実機の記録(data/real/)、画像・動画(media/)
 ```
 
----
-
-## 動作環境
+### 動作環境
 
 | 項目 | 値 |
 |---|---|
@@ -164,23 +187,21 @@ docs/              配線、実験データ、コマンド集、決まりごと�
 | マイコン | Arduino（Telemetrix）、USB シリアル `/dev/ttyACM0` |
 | センサー | PIR（SB612B）、サーボ 2 個（パン・チルト） |
 
----
+### 構築（初回だけ）
 
-## 構築（初回だけ）
-
-### 1. Jetson 本体の準備
+#### 1. Jetson 本体の準備
 ```bash
-git clone https://github.com/madara-tribe/PX-v4.4-JetsonTracker.git ~/PX4 && cd ~/PX4
+git clone https://github.com/madara-tribe/PX-v4.5-RLTracker.git ~/PX4 && cd ~/PX4
 ./scripts/jetson_setup.sh        # 時刻、Docker・シリアル・カメラの権限、カメラの udev
 # 一度ログアウトして入り直す
 ./scripts/check_devices.sh       # カメラ・Arduino・権限の確認
 ```
 
-### 2. 重いファイルを置く
+#### 2. 重いファイルを置く
 git には入れていないので、手元から cp する（下の「重いファイル」参照）。
 最低限必要なのは **`SeamlessTrack/src/px2/weights/yolo11.onnx`**。
 
-### 3. Docker イメージを作る
+#### 3. Docker イメージを作る
 ```bash
 cd Docker && make                # px-jetson:latest
 ```
@@ -188,14 +209,14 @@ ONNX Runtime 1.14.1（CPU、aarch64）は、`Docker/third_party/onnxruntime-1.14
 （既存のイメージから取り出す: `./scripts/export_ort_from_image.sh`）。無ければ Microsoft の NuGet パッケージ
 `Microsoft.ML.OnnxRuntime` から取る（github.com/microsoft/onnxruntime は 2026-11-17 ごろから 404）。
 
-### 4. ビルド（コンテナ内）
+#### 4. ビルド（コンテナ内）
 ```bash
 ./Docker/docker_enter.sh         # コンテナに入る（/ros2_ws/work = SeamlessTrack/）
 ./build_px.sh
 source install/setup.bash
 ```
 
-### 5. TensorRT エンジンを作る（GPU を使う場合、1 回だけ）
+#### 5. TensorRT エンジンを作る（GPU を使う場合、1 回だけ）
 ```bash
 # Jetson 本体（別の端末）: 性能を最大にしてメモリを空ける
 ./scripts/perf_mode.sh --free-mem
@@ -203,9 +224,7 @@ source install/setup.bash
 ./make_engines.sh                # → engines/yolo11_fp16.engine, yolo11_fp32.engine
 ```
 
----
-
-## 動かす
+### 動かし方と起動の変数
 
 ```bash
 # Jetson 本体（再起動のたびに 1 回。docker_enter.sh が起動後の最初の 1 回だけ自動で実行する。PERF_MODE=0 で飛ばす）
@@ -249,12 +268,12 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `PREDICT` | `true` = 予測つき PD。人の角速度を推定し、先読みした分を誤差に足す（[docs/predictive_pd.md](docs/predictive_pd.md)）。`false` = PD だけ | `true` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整値は 0.18 だったが、実機（2026-12-11）で止まった人の前の横の揺れが消える 0.12 にした | `0.12` |
 | `PREDICT_PITCH` | `true` = 縦の軸にも先読みを足す。実機で縦に足すと、止まった人の前で縦の指令が揺れた | `false` |
+| `POLICY` | v4.5: RL の方策(ONNX)。空なら使わない(v4.4 と同じ動き)。指定すると `PREDICT` の既定が `false` になる(方策を学習したときの PD: `KD` 0.3、`DEAD_ZONE` 1.0) | 空 |
+| `POLICY_SCALE` | v4.5: 方策の補正の倍率(0〜1)。1.0 が学習どおり。実機では 0.3 → 0.5 → 1.0 と上げた | `0.3` |
 
 PIR を使わずにカメラ・推論・サーボだけ確かめるときは、[docs/WIRING.md](docs/WIRING.md) の「配線の確認手順」を参照。
 
----
-
-## 計測
+### 計測
 
 ```bash
 ./SeamlessTrack/bench/host_monitor.sh cpu_base                 # Jetson 本体
@@ -263,9 +282,7 @@ TAG=trt_day1 BASELINE=cpu_base ./bench/2_3_trt_compare.sh       # コンテナ�
 ```
 詳しくは [SeamlessTrack/bench/README.md](SeamlessTrack/bench/README.md)。
 
----
-
-## 重いファイル（git に入れない。手元から cp する）
+### 重いファイル（git に入れない。手元から cp する）
 
 | ファイル | 置き場所 | 大きさ | 作り方 / 入手先 |
 |---|---|---|---|
@@ -275,47 +292,10 @@ TAG=trt_day1 BASELINE=cpu_base ./bench/2_3_trt_compare.sh       # コンテナ�
 | `onnxruntime-1.14.1-aarch64.tgz` | `Docker/third_party/` | 数 MB | `./scripts/export_ort_from_image.sh`（イメージを作り直すときだけ必要） |
 | `px-jetson_latest.tar.gz` | `~/`（リポジトリの外） | 数 GB | `./scripts/image_backup.sh save`（イメージのバックアップ） |
 
----
-
-## リモート操作
+### リモート操作
 
 Tailscale と SSH で、どのネットワークからでも入れる。VNC は SSH トンネル経由。
 手順は [docs/03_commands.md](docs/03_commands.md) の「SSH・Tailscale・VNC」。
-
----
-
-## CI
-
-| ワークフロー | 内容 |
-|---|---|
-| `cpp-ci` | clang-format（14）のチェック |
-| `python-lint` | ruff の整形・lint と unit test |
-| `px-parameter-contract` | launch と C++ のパラメータが一致しているか。`launch_px.sh` が渡す既定値が launch ファイルの既定と同じか |
-| `colcon-build` | ROS 2 全体のビルドと `colcon test`（ONNX Runtime の C++ SDK は NuGet から取る。CI には TensorRT が無いので `trt` は自動で外してビルド）。テスト: 予測つき PD の Python との一致、実機の記録（`docs/data/real/`）を制御に流し直して同じ指令角が出るか、計測 CSV の形。v4.5: RL の方策のメタデータの照合と、C++（観測、ONNX Runtime の推論、補正、指令角）が Python のシミュレーターと同じか(正解データは `SeamlessTrack/src/px2/tests/data/policy_*`) |
-
-手元で同じチェック: `./ci_checks/run_local.sh`（`--fix` で整形を自動修正）。uv だけが必要（clang-format は `pyproject.toml` の dev に CI と同じ 14.0.6 で固定してあり、`uv run` で使う）。
-
----
-
-## ドキュメント
-
-| ファイル | 内容 |
-|---|---|
-| [docs/system_overview.md](docs/system_overview.md) | 全体の流れ(英語): PIR・Arduino・px3・watch_node・px2 の受け持ち、起動の順番、WATCH と DETECT の切り替え、毎フレームのループ、遅れ、うまく動かないときに見るところ |
-| [docs/WIRING.md](docs/WIRING.md) | 配線図と接続表 |
-| [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果（推論の速さ、実機の追従）・エラー一覧 |
-| [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集（実機の追従の記録のとり方を含む） |
-| [docs/predictive_pd.md](docs/predictive_pd.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | 予測つき PD（動き、パラメータ、値を決めた比較、テスト） |
-| [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | 決まりごと: 制御の呼び方（PD / 予測つき PD）、座標と符号、単位（度と cm の換算）、使う校正ファイル |
-| [docs/IDS.md](docs/IDS.md) | 番号の一覧（修正 F01〜F27、課題 1〜28、段階 1〜13、レビューの指摘、計測の場面）と今の状態 |
-| [docs/data/real/](docs/data/real/README.md) | 実機の生の記録（CSV。2026-12-01〜2026-12-19）とファイル名の対応 |
-| [docs/px45_setup.md](docs/px45_setup.md) | v4.5: v4.4 からの作り方、ビルドとテストのコマンド |
-| [docs/px45_test_todo.md](docs/px45_test_todo.md) / [docs/px45_stage5_todo.md](docs/px45_stage5_todo.md) | v4.5: px2 で方策を動かすテストと、実機で方策を動かした記録(結果と結論) |
-| [docs/ARCHIVE.md](docs/ARCHIVE.md) | 過去の記録（構築ログ、修正記録、レビュー、ロードマップなど）。中身は当時のまま |
-
-v4.3 にあって v4.4 で使わなくなったファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C) を参照。
-
----
 
 ## ライセンス
 
